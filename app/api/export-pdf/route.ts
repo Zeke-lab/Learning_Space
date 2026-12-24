@@ -74,12 +74,14 @@ export async function POST(request: NextRequest) {
     const fontPath = path.join(process.cwd(), "public", "fonts", "noto-sans-myanmar.ttf");
     const fontData = (await readFile(fontPath)).toString("base64");
     const monoFontData = (await readFile(path.join(process.cwd(), "public", "fonts", "noto-sans-mono.ttf"))).toString("base64");
+    const thaiFontData = (await readFile(path.join(process.cwd(), "public", "fonts", "noto-sans-thai.ttf"))).toString("base64");
     const html = `<!doctype html><html lang="my"><head><meta charset="utf-8"><title>${escapeHtml(body.bookTitle)}</title><style>
       @font-face { font-family: "Noto Sans Myanmar"; src: url(data:font/ttf;base64,${fontData}) format("truetype"); font-weight: 100 900; }
       @font-face { font-family: "Noto Sans Mono"; src: url(data:font/ttf;base64,${monoFontData}) format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Noto Sans Thai"; src: url(data:font/ttf;base64,${thaiFontData}) format("truetype"); font-weight: 100 900; }
       @page { size: A4; margin: 18mm; }
       * { box-sizing: border-box; }
-      body { width: 174mm; margin: 0; color: #202522; font-family: "Noto Sans Myanmar", sans-serif; font-size: 11pt; line-height: 1.7; }
+      body { width: 174mm; margin: 0; color: #202522; font-family: "Noto Sans Myanmar", "Noto Sans Thai", sans-serif; font-size: 11pt; line-height: 1.7; }
       h1 { font-size: 24pt; line-height: 1.25; margin: 0 0 8mm; page-break-after: avoid; }
       h2 { font-size: 17pt; line-height: 1.4; margin: 8mm 0 4mm; page-break-after: avoid; }
       h3, h4, h5, h6 { font-size: 13pt; line-height: 1.55; margin: 6mm 0 3mm; break-after: avoid; }
@@ -91,8 +93,8 @@ export async function POST(request: NextRequest) {
       blockquote p:last-child { margin-bottom: 0; }
       hr { border: 0; border-top: 1px solid #b9b9b0; margin: 7mm 0; }
       a { color: #285a62; overflow-wrap: anywhere; }
-      code { font-family: "Noto Sans Mono", "Noto Sans Myanmar", monospace; font-size: 0.85em; }
-      pre { margin: 4mm 0; padding: 4mm; background: #f3f5f4; border: 1px solid #d8dfdb; border-radius: 4px; font-family: "Noto Sans Mono", "Noto Sans Myanmar", monospace; font-size: 8.5pt; line-height: 1.55; }
+      code { font-family: "Noto Sans Mono", "Noto Sans Myanmar", "Noto Sans Thai", monospace; font-size: 0.85em; }
+      pre { margin: 4mm 0; padding: 4mm; background: #f3f5f4; border: 1px solid #d8dfdb; border-radius: 4px; font-family: "Noto Sans Mono", "Noto Sans Myanmar", "Noto Sans Thai", monospace; font-size: 8.5pt; line-height: 1.55; }
       pre code { font-size: inherit; }
       .code-block { white-space: pre-wrap; overflow-wrap: anywhere; orphans: 3; widows: 3; }
       table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 5mm 0; font-size: 9pt; line-height: 1.65; }
@@ -139,7 +141,7 @@ export async function POST(request: NextRequest) {
         }).mermaid;
         mermaid.initialize({
           startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
-          fontFamily: "Noto Sans Myanmar", theme: "neutral", htmlLabels: true,
+          fontFamily: '"Noto Sans Myanmar", "Noto Sans Thai", sans-serif', theme: "neutral", htmlLabels: true,
           themeCSS: ".nodeLabel { line-height: 1.7; }",
           markdownAutoWrap: false,
           maxTextSize: 50_000, maxEdges: 300,

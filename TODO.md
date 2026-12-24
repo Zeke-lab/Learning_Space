@@ -6,6 +6,14 @@ Last reviewed: 2026-11-23 (Asia/Bangkok).
 
 Checked items describe implemented work or the specific verification named. They do not mean every generated book has been reviewed for accuracy or teaching quality.
 
+## Subject-appropriate teaching and Thai fonts
+
+- [x] Remove mandatory architecture diagrams/code from outline and chapter prompts; apply subject-appropriate teaching to initial generation and focused retries.
+- [x] Explicitly guide language lessons toward original-script examples, dialogues, pronunciation, compact tables, and exercises with answers.
+- [x] Pass the original topic/learning request through chapter generation and focused repair so learner level and teaching/target-language instructions survive the outline step.
+- [x] Bundle licensed Noto Sans Thai for PDF text/diagram labels and the browser reader. Font support is script-specific; this does not establish coverage of every language.
+- [ ] Verify release and review a real newly generated language lesson; existing chapters need deliberate regeneration to change their teaching content.
+
 ## Saved book reader
 
 - [x] Open library titles in a private reading view with formatted chapters, contents links, unwritten chapter messages, and a separate Continue writing action.
