@@ -30,5 +30,8 @@ test('private book lifecycle, conflicts and PDF ownership',async()=>{
  await service.savePdf(alice,id,2,pdf);assert.equal((await service.load(alice,id)).exports.length,1);
  await assert.rejects(service.savePdf(alice,id,2,new Uint8Array(8388609)),e=>e.status===413);
  assert.equal((await service.load(alice,id)).revision,2);
+ // An incomplete browser snapshot must never erase already accepted chapter text.
+ assert.equal((await service.save(alice,{...snapshot,revision:2,chapters:[]})).revision,3);
+ assert.equal((await service.load(alice,id)).chapters[0].markdown,snapshot.chapters[0].markdown);
  }finally{await db.close();}
 });

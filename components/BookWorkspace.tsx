@@ -8,7 +8,7 @@ import {
 } from "@/schemas/book";
 import type { BookChapter, BookOutline, GeneratedChapter } from "@/types/book";
 import { compileBook, slugify, isGeneratedChapterFor } from "@/lib/book-manuscript";
-import { runChapterQueue } from "@/lib/chapter-queue";
+import { repairMissingChapters, CHAPTER_REPAIR_ROUNDS } from "@/lib/chapter-queue";
 
 const DownloadPdfButton = dynamic(() => import("@/components/DownloadPdfButton"), { ssr: false });
 
@@ -27,11 +27,11 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
   const [cloudEnabled, setCloudEnabled] = useState(Boolean(initialBook));
   const [saveStatus, setSaveStatus] = useState(loadError);
   const cloudFailure = useRef(false);
-  function saveBook() {
+  function saveBook(acceptedChapters?: GeneratedChapter[]) {
     if (!outline || !signedIn) return Promise.reject(new Error("Sign in and create a book first."));
     if (!cloud.current.id) cloud.current = { id: crypto.randomUUID(), revision: 0 };
     const target = cloud.current;
-    const snapshot = { topic: topic.trim() || outline.bookTitle, outline, chapters };
+    const snapshot = { topic: topic.trim() || outline.bookTitle, outline, chapters: acceptedChapters ?? chapters };
     const fingerprint = JSON.stringify(snapshot);
     setSaveStatus("Saving to your account...");
     const task = saveQueue.current.catch(() => {}).then(async () => {
@@ -58,6 +58,11 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
   const [topic, setTopic] = useState("");
   const [outline, setOutline] = useState<BookOutline | null>(null);
   const [chapters, setChapters] = useState<GeneratedChapter[]>([]);
+  const acceptedChapters = useRef<GeneratedChapter[]>([]);
+  const batchController = useRef<AbortController | null>(null);
+  const [batchRound, setBatchRound] = useState(1);
+  const [batchStatus, setBatchStatus] = useState("");
+  useEffect(() => () => { batchController.current?.abort(); }, []);
   const [hasRestoredSession, setHasRestoredSession] = useState(false);
   const [loading, setLoading] = useState(false);
   const [activeChapters, setActiveChapters] = useState<number[]>([]);
@@ -121,7 +126,8 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
       setOutline(initialBook?.outline ?? restoredOutline);
       setTopic(initialBook?.topic ?? restoredTopic);
       if (restoredCloud) setCloudEnabled(true);
-      setChapters(initialBook?.chapters ?? restoredChapters);
+      acceptedChapters.current = initialBook?.chapters ?? restoredChapters;
+      setChapters(acceptedChapters.current);
       setHasRestoredSession(true);
     });
 
@@ -143,7 +149,7 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
 
   useEffect(() => {
     if (!hasRestoredSession || !cloudEnabled || !outline || loadError) return;
-    const timer = window.setTimeout(() => { void saveBook().catch(() => {}); }, 700);
+    const timer = window.setTimeout(() => { void saveBook(acceptedChapters.current).catch(() => {}); }, 700);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outline, chapters, cloudEnabled, hasRestoredSession]);
@@ -152,7 +158,7 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
     event.preventDefault();
     if (generationBusy.current || loading) return;
     cloud.current = { id: crypto.randomUUID(), revision: 0 }; cloudFailure.current = false; setCloudEnabled(signedIn);
-    setLoading(true); setError(""); setOutline(null); setChapters([]); setChapterErrors({});
+    setLoading(true); setError(""); setOutline(null); acceptedChapters.current = []; setChapters([]); setChapterErrors({});
     try {
       const response = await fetch("/api/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic }) });
       const data = await readApiResponse(response);
@@ -169,7 +175,7 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
     event.currentTarget.form?.requestSubmit();
   }
 
-  async function generateChapter(chapter: BookChapter, fromBatch = false): Promise<boolean> {
+  async function generateChapter(chapter: BookChapter, fromBatch = false, signal?: AbortSignal): Promise<boolean> {
     if (!outline || loading || (!fromBatch && generationBusy.current)) return false;
     if (!fromBatch) {
       generationBusy.current = true;
@@ -183,14 +189,15 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
     });
     try {
       const nextChapter = outline.tableOfContents.find((candidate) => candidate.chapterNumber === chapter.chapterNumber + 1);
-      const response = await fetch("/api/learn/chapter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookTitle: outline.bookTitle, chapter, nextChapterTitle: nextChapter?.chapterTitle }) });
+      const response = await fetch("/api/learn/chapter", { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300000)]) : AbortSignal.timeout(300000), method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookTitle: outline.bookTitle, chapter, nextChapterTitle: nextChapter?.chapterTitle }) });
       const data = await readApiResponse(response);
       if (!response.ok) throw new Error(data.error ?? "The chapter could not be generated.");
       const parsedChapter = generatedChapterSchema.safeParse(data);
       if (!parsedChapter.success || !isGeneratedChapterFor(chapter, parsedChapter.data)) {
         throw new Error("The response did not contain a complete chapter. No chapter was saved.");
       }
-      setChapters((current) => [...current.filter((item) => item.chapterNumber !== chapter.chapterNumber), parsedChapter.data].sort((first, second) => first.chapterNumber - second.chapterNumber));
+      acceptedChapters.current = [...acceptedChapters.current.filter(item => item.chapterNumber !== chapter.chapterNumber), parsedChapter.data].sort((a, b) => a.chapterNumber - b.chapterNumber);
+      setChapters(acceptedChapters.current);
       setChapterErrors((current) => {
         const next = { ...current };
         delete next[chapter.chapterNumber];
@@ -198,6 +205,7 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
       });
       return true;
     } catch (requestError) {
+      if (signal?.aborted) return false;
       const message = requestError instanceof Error ? requestError.message : "The chapter could not be generated.";
       const chapterError = `Chapter ${chapter.chapterNumber} (“${chapter.chapterTitle}”) was not saved. ${message}`;
       setError(chapterError);
@@ -215,31 +223,65 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
   async function writeAllChapters() {
     if (!outline || loading || generationBusy.current) return;
     generationBusy.current = true;
-
-    const chaptersToWrite = outline.tableOfContents.filter((chapter) =>
-      generatedCount === outline.tableOfContents.length
-        ? true
-        : !chapters.some((generated) => isGeneratedChapterFor(chapter, generated)),
-    );
-    setIsWritingAll(true);
-    setBatchProgress(0);
-    setBatchTotal(chaptersToWrite.length);
-    setError("");
-
-    try {
-      const succeeded = await runChapterQueue(
-        chaptersToWrite,
-        (chapter) => generateChapter(chapter, true),
-        setBatchProgress,
-      );
-      if (!succeeded) {
-        setError((current) => current || "Chapter generation stopped. Completed chapters are saved; use Retry chapter or Write all chapters to continue.");
+    const controller = new AbortController();
+    batchController.current = controller;
+    const regenerating = new Set(generatedCount === outline.tableOfContents.length ? outline.tableOfContents.map(ch => ch.chapterNumber) : []);
+    setIsWritingAll(true); setBatchProgress(0); setBatchTotal(0); setBatchRound(1); setError("");
+    setBatchStatus("Checking all chapters...");
+    if (signedIn) setCloudEnabled(true);
+    async function missing() {
+      let verified = acceptedChapters.current;
+      if (signedIn) {
+        setBatchStatus("Saving and checking your account's chapters...");
+        const saved = await saveBook(acceptedChapters.current);
+        const response = await fetch(`/api/books/${saved.bookId}`, { cache: "no-store" });
+        const data = await readApiResponse(response);
+        if (!response.ok || !Array.isArray(data.chapters)) throw new Error(String(data.error ?? "Could not verify saved chapters. Your browser copy is retained."));
+        if (data.revision !== saved.revision) {
+          cloudFailure.current = true;
+          throw new Error("This book changed in another tab during verification. Reopen it from My Books.");
+        }
+        verified = data.chapters as GeneratedChapter[];
+        // Recover accepted server content that a partial browser snapshot omitted.
+        const recovered = outline!.tableOfContents.flatMap(ch => {
+          if (acceptedChapters.current.some(item => isGeneratedChapterFor(ch, item))) return [];
+          const stored = verified.find(item => isGeneratedChapterFor(ch, item));
+          return stored ? [stored] : [];
+        });
+        if (recovered.length) {
+          const recoveredNumbers = new Set(recovered.map(ch => ch.chapterNumber));
+          acceptedChapters.current = [...acceptedChapters.current.filter(ch => !recoveredNumbers.has(ch.chapterNumber)), ...recovered].sort((a, b) => a.chapterNumber - b.chapterNumber);
+          setChapters(acceptedChapters.current);
+        }
       }
+      return outline!.tableOfContents.filter(ch => regenerating.has(ch.chapterNumber) || !verified.some(item => isGeneratedChapterFor(ch, item)));
+    }
+    try {
+      const result = await repairMissingChapters(missing, async ch => {
+        const success = await generateChapter(ch, true, controller.signal);
+        if (success) regenerating.delete(ch.chapterNumber);
+        return success;
+      }, {
+        signal: controller.signal,
+        onRound: (round, total) => {
+          setBatchRound(round); setBatchTotal(total); setBatchProgress(0);
+          setBatchStatus(round === 1 ? "Writing chapters..." : `Retry pass ${round}/${CHAPTER_REPAIR_ROUNDS}: writing only missing chapters...`);
+        },
+        onSettled: setBatchProgress,
+      });
+      if (result.complete) {
+        setError(""); setBatchStatus("All chapters are complete" + (signedIn ? " and verified in your account." : "."));
+      } else {
+        const numbers = result.missing.map(ch => ch.chapterNumber).join(", ");
+        setBatchStatus(result.cancelled ? "Stopped. Completed chapters are retained." : "Some chapters still need attention.");
+        setError(`${result.cancelled ? "Stopped" : `After ${CHAPTER_REPAIR_ROUNDS} passes`}, chapters ${numbers} are still missing or awaiting regeneration. Check the errors and choose Write all chapters to resume only unfinished work.`);
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not verify all chapters. Your browser copy is retained.");
+      setBatchStatus("Completion could not be verified. Retry when the connection is available.");
     } finally {
-      generationBusy.current = false;
-      setIsWritingAll(false);
-      setBatchProgress(null);
-      setBatchTotal(null);
+      batchController.current = null;
+      generationBusy.current = false; setIsWritingAll(false); setBatchProgress(null); setBatchTotal(null);
     }
   }
 
@@ -247,7 +289,9 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
     if (generationBusy.current) return;
     cloud.current = { id: "", revision: 0 }; cloudFailure.current = false; setCloudEnabled(false); setSaveStatus("");
     setOutline(null);
+    acceptedChapters.current = [];
     setChapters([]);
+    setBatchStatus("");
     setChapterErrors({});
     setError("");
     setTopic("");
@@ -267,6 +311,7 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[var(--ink)] text-sm font-bold text-[var(--paper)]">AB</span><span className="text-sm font-semibold tracking-[0.12em] text-[var(--ink)] uppercase">AI Book Studio</span></div>{accountControls}</header>
         <section className="grid gap-10 py-14 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end lg:py-20"><div><p className="mb-4 text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">A complete technical guide, built in chapters</p><h1 className="max-w-4xl text-5xl leading-[0.98] font-semibold tracking-[-0.045em] text-[var(--ink)] sm:text-7xl">Turn one question into a book to devlop.</h1><p className="mt-6 max-w-xl text-lg leading-8 text-[var(--muted)]">Generate the curriculum first. Then write each chapter with its foundations, mechanics, examples, and next steps intact.</p></div><aside className="border-l-2 border-[var(--accent)] pl-5 text-sm leading-6 text-[var(--muted)]"><p className="font-semibold text-[var(--ink)]">The book pipeline</p><p className="mt-2">Outline. Write two chapters at a time. Assemble. Export.</p></aside></section>
         <form className="grid gap-4 border-y border-[var(--line)] py-5 md:grid-cols-[1fr_auto] md:items-end" onSubmit={handleOutlineSubmit}><div><label className="field-label" htmlFor="topic">What technical subject should become a book?</label><textarea className="field-input min-h-32 resize-y" id="topic" value={topic} onChange={(event) => setTopic(event.target.value)} onKeyDown={handleTopicKeyDown} placeholder="e.g. Vector Databases and RAG" maxLength={10000} required /><div className="mt-2 text-right text-xs text-[var(--muted)]" aria-live="polite">{topic.length.toLocaleString()} / 10,000 characters</div></div><button className="primary-button" type="submit" disabled={loading || hasActiveChapters || isWritingAll}>{loading ? "Building outline..." : "Generate outline"}</button></form>
+        <p role="status" className="mt-3 text-sm">{batchStatus}</p>
         <div aria-live="polite" className="min-h-10 pt-4">{error && <p className="text-sm font-medium text-[var(--error)]">{error}</p>}</div>
         {outline ? <div className="pb-16">
           <section className="border-b border-[var(--line)] pb-12 pt-6"><p className="eyebrow">Master class</p><h2 className="mt-3 max-w-4xl text-4xl font-semibold tracking-[-0.04em] text-[var(--ink)] sm:text-6xl">{outline.bookTitle}</h2><p className="mt-5 max-w-2xl text-xl leading-8 text-[var(--muted)]">{outline.subtitle}</p><div className="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-sm font-semibold text-[var(--ink)]"><span>Estimated page count: <strong className="text-[var(--accent)]">{outline.estimatedTotalPages}</strong></span><span>Total chapters: <strong className="text-[var(--accent)]">{outline.tableOfContents.length}</strong></span><span>Generated: <strong className="text-[var(--accent)]">{generatedCount}/{outline.tableOfContents.length}</strong></span></div></section>
@@ -285,12 +330,13 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
                   aria-busy={isWritingAll}
                   aria-label={isWritingAll ? `Writing up to two chapters at a time. ${batchProgress ?? 0} of ${batchTotal ?? 0} finished` : undefined}
                 >
-                  {isWritingAll ? <><span className="writing-spinner" aria-hidden="true" style={{ transform: `rotate(${spinnerRotation}deg)` }} />Writing chapters ({batchProgress ?? 0}/{batchTotal ?? 0} finished)<span aria-hidden="true">{".".repeat(loadingDots)}</span></> : generatedCount === outline.tableOfContents.length ? "Regenerate all chapters" : "Write all chapters"}
+                  {isWritingAll ? <><span className="writing-spinner" aria-hidden="true" style={{ transform: `rotate(${spinnerRotation}deg)` }} />Pass {batchRound}: writing ({batchProgress ?? 0}/{batchTotal ?? 0} finished)<span aria-hidden="true">{".".repeat(loadingDots)}</span></> : generatedCount === outline.tableOfContents.length ? "Regenerate all chapters" : "Write all chapters"}
                 </button>
+                {isWritingAll && <button className="secondary-button" type="button" onClick={() => { batchController.current?.abort(); setBatchStatus("Stopping..."); }}>Stop writing</button>}
                 <button className="secondary-button" type="button" onClick={clearBook} disabled={hasActiveChapters || isWritingAll}>Clear book</button>
                 {generatedCount > 0 && <button className="secondary-button" type="button" onClick={downloadBook}>Download Markdown</button>}
-                {signedIn && <button className="secondary-button" type="button" disabled={hasActiveChapters || isWritingAll} onClick={() => { setCloudEnabled(true); void saveBook().catch(() => {}); }}>Save to My Books</button>}
-                <DownloadPdfButton bookTitle={outline.bookTitle} markdown={compiledBook} beforeDownload={signedIn ? saveBook : undefined} />
+                {signedIn && <button className="secondary-button" type="button" disabled={hasActiveChapters || isWritingAll} onClick={() => { setCloudEnabled(true); void saveBook(acceptedChapters.current).catch(() => {}); }}>Save to My Books</button>}
+                <DownloadPdfButton bookTitle={outline.bookTitle} markdown={compiledBook} beforeDownload={signedIn ? () => saveBook(acceptedChapters.current) : undefined} />
                 <span role="status" className="text-sm">{saveStatus}</span>
               </div>
             </div>

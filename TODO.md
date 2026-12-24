@@ -6,6 +6,18 @@ Last reviewed: 2026-11-23 (Asia/Bangkok).
 
 Checked items describe implemented work or the specific verification named. They do not mean every generated book has been reviewed for accuracy or teaching quality.
 
+## Complete-chapter repair follow-up
+
+- [x] Finish all queued chapters in each pass even when one chapter fails; keep at most two generation requests in flight.
+- [x] Recheck accepted chapters and, for signed-in books, flush the latest chapter snapshot then read it back from Supabase before declaring completion.
+- [x] Retry only missing/invalid chapters (or failed explicitly requested regenerations), with backoff for up to five passes, a Stop writing control, and a 300-second request timeout.
+- [x] Retain accepted Markdown when an incomplete snapshot omits a same-title chapter; never report all-complete after storage verification fails.
+- [x] Add focused part-by-part expansion after full-chapter retries fail; assemble Part I–IV markers on the server and retain the full length requirement.
+- [x] Pass 46 automated tests plus a real browser/Supabase repair scenario (mocked provider): preserve chapter 1, fail chapter 2 once, write chapter 3, retry only chapter 2, and verify all three stored Markdown values.
+- [ ] Deploy and verify the repair UI. Persistent provider failures may leave chapters missing after the retry limit; the UI names them and allows a later resume. No zero-failure guarantee is implied.
+
+This supersedes the older stop-on-first-failure description for Write all chapters. The legacy queue helper remains available/tested; the UI now uses the completion/repair runner.
+
 ## Navigation speed and account layout follow-up
 
 - [x] Fix the overlapping My Books/Sign out controls using a wrapping, spaced action row.

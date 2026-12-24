@@ -54,6 +54,29 @@ try{
   await page.screenshot({path:`tmp/account-${width}.png`,fullPage:true});
  }
  pass('account actions do not overlap at mobile and desktop widths');
+ // Simulate one provider failure while exercising the real browser/save/database loop.
+ const repairId=randomUUID();
+ const repairOutline={...outline,bookTitle:'Repair test book',tableOfContents:[1,2,3].map(n=>({...outline.tableOfContents[0],chapterNumber:n,chapterTitle:'Chapter '+n}))};
+ const complete=n=>({chapterNumber:n,chapterTitle:'Chapter '+n,markdown:'## Chapter '+n+'\n'+['I','II','III','IV'].map(p=>'### Part '+p+'\n'+'Practice learning. '.repeat(60)).join('\n')});
+ assert.equal((await req('/api/books',0,{id:repairId,revision:0,topic:'Repair checks',outline:repairOutline,chapters:[complete(1)]})).status,200);
+ const generationCalls=[];
+ await page.setRequestInterception(true);
+ page.on('request',async request=>{
+  if(new URL(request.url()).pathname==='/api/learn/chapter' && request.method()==='POST'){
+   const n=JSON.parse(request.postData()).chapter.chapterNumber;generationCalls.push(n);
+   await delay(100);
+   if(n===2 && generationCalls.filter(x=>x===2).length===1)await request.respond({status:502,contentType:'application/json',body:JSON.stringify({error:'Temporary provider failure'})});
+   else await request.respond({status:200,contentType:'application/json',body:JSON.stringify(complete(n))});
+  }else await request.continue();
+ });
+ await page.goto(base+'/?book='+repairId,{waitUntil:'networkidle0'});
+ await page.waitForFunction(()=>document.body.innerText.includes('Repair test book'));
+ await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Write all chapters').click());
+ await page.waitForFunction(()=>document.body.innerText.includes('All chapters are complete and verified in your account.'),{timeout:60000});
+ const repaired=await (await req('/api/books/'+repairId)).json();
+ assert.equal(repaired.chapters.length,3);assert.ok(repaired.chapters.every(ch=>ch.markdown?.trim()));
+ assert.deepEqual(generationCalls.sort(),[2,2,3]);
+ pass('Write all retries only the failed missing chapter and verifies all three saved chapters');
  console.log(count+' hosted/local HTTP and browser checks passed.');
 }finally{
  await browser?.close();server?.kill();
