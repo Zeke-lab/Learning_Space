@@ -6,6 +6,12 @@ Last reviewed: 2026-11-23 (Asia/Bangkok).
 
 Checked items describe implemented work or the specific verification named. They do not mean every generated book has been reviewed for accuracy or teaching quality.
 
+## Saved book reader
+
+- [x] Open library titles in a private reading view with formatted chapters, contents links, unwritten chapter messages, and a separate Continue writing action.
+- [x] Keep saved PDF editions accessible from the reader.
+- [ ] Folder creation, renaming, and moving books: schema exists, application controls are not implemented.
+
 ## Complete-chapter repair follow-up
 
 - [x] Finish all queued chapters in each pass even when one chapter fails; keep at most two generation requests in flight.

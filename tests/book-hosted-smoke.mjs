@@ -35,10 +35,25 @@ try{
  const exportId=book.exports[0].id;
  response=await req('/api/books/exports/'+exportId);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
  assert.equal((await req('/api/books/exports/'+exportId,1)).status,404);pass('stored PDF round-trip and cross-user download denial');
- assert.match(await (await req('/my-books')).text(),/Hosted test book/);assert.match(await (await req('/my-books/'+id)).text(),/Download PDF/);pass('My Books and saved PDF pages render');
+ const libraryHtml=await (await req('/my-books')).text();
+ assert.match(libraryHtml,new RegExp('href="/my-books/'+id+'"'));
+ const readerHtml=await (await req('/my-books/'+id)).text();
+ assert.match(readerHtml,/Download PDF/);assert.match(readerHtml,/<h3>Part I<\/h3>/);
+ assert.match(readerHtml,/href="#chapter-1"/);
+ assert.doesNotMatch(await (await req('/my-books/'+id,1)).text(),/Practice learning/);
+ pass('My Books links to formatted private reader with chapter navigation and saved PDFs');
  const {default:puppeteer}=await import('puppeteer-core');
  browser=await puppeteer.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  const page=await browser.newPage();await page.setCookie({name:'next-auth.session-token',value:cookies[0].split('=')[1],url:base});
+ for(const width of [390,1280]){
+  await page.setViewport({width,height:844});await page.goto(base+'/my-books',{waitUntil:'networkidle0'});
+  await page.click(`a[href="/my-books/${id}"]`);await page.waitForSelector('.book-reader');
+  assert.equal(await page.$eval('.book-reader h3',el=>el.textContent),'Part I');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.click('a[href="#chapter-1"]');assert.equal(new URL(page.url()).hash,'#chapter-1');
+  await page.screenshot({path:`tmp/reader-${width}.png`,fullPage:true});
+ }
+ pass('library title opens reader and chapter links work at mobile and desktop widths');
  await page.setViewport({width:390,height:844});await page.goto(base+'/?book='+id,{waitUntil:'networkidle0'});
  await page.waitForFunction(()=>document.body.innerText.includes('Hosted test book'));
  await page.screenshot({path:'tmp/my-books-mobile.png',fullPage:true});
@@ -59,6 +74,9 @@ try{
  const repairOutline={...outline,bookTitle:'Repair test book',tableOfContents:[1,2,3].map(n=>({...outline.tableOfContents[0],chapterNumber:n,chapterTitle:'Chapter '+n}))};
  const complete=n=>({chapterNumber:n,chapterTitle:'Chapter '+n,markdown:'## Chapter '+n+'\n'+['I','II','III','IV'].map(p=>'### Part '+p+'\n'+'Practice learning. '.repeat(60)).join('\n')});
  assert.equal((await req('/api/books',0,{id:repairId,revision:0,topic:'Repair checks',outline:repairOutline,chapters:[complete(1)]})).status,200);
+ await page.goto(base+'/my-books/'+repairId,{waitUntil:'networkidle0'});
+ assert.equal(await page.$$eval('section > p',els=>els.filter(el=>el.textContent.includes('This chapter has not been written yet.')).length),2);
+ pass('reader labels both unwritten chapters without inventing content');
  const generationCalls=[];
  await page.setRequestInterception(true);
  page.on('request',async request=>{
