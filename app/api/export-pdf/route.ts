@@ -1,3 +1,7 @@
+import { compileBook } from "@/lib/book-manuscript";
+import { books } from "@/lib/book-store";
+import { owner, sameOrigin, uuid, boundedJson, bookFailure } from "@/lib/book-http";
+import { BookError } from "@/lib/book-service";
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import chromium from "@sparticuz/chromium";
@@ -52,8 +56,18 @@ export async function POST(request: NextRequest) {
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
 
   try {
-    const body = await request.json() as { bookTitle?: string; markdown?: string };
-    if (!body.bookTitle || !body.markdown) {
+    sameOrigin(request);
+    const body = await boundedJson(request) as { bookTitle?: string; markdown?: string; bookId?: string; revision?: number };
+    let user: string | undefined;
+    if (body.bookId) {
+      user = await owner();
+      if (!uuid.safeParse(body.bookId).success || !Number.isInteger(body.revision)) throw new BookError(400, "Invalid saved book.");
+      const saved = await books.load(user, body.bookId);
+      body.bookTitle = saved.outline.bookTitle;
+      body.markdown = compileBook(saved.outline, saved.chapters);
+      if (saved.revision !== body.revision) throw new BookError(409,"Book changed. Save before exporting.");
+    }
+    if (typeof body.bookTitle !== "string" || typeof body.markdown !== "string" || !body.bookTitle || !body.markdown) {
       return NextResponse.json({ error: "A book title and manuscript are required." }, { status: 400 });
     }
 
@@ -182,13 +196,16 @@ export async function POST(request: NextRequest) {
       preferCSSPageSize: true,
     });
 
+    if (body.bookId && user) await books.savePdf(user, body.bookId, body.revision!, pdf);
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
+        "Cache-Control": "private, no-store",
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${body.bookTitle.replace(/[^a-z0-9]+/gi, "-").replace(/(^-|-$)/g, "") || "complete-book"}.pdf"`,
       },
     });
   } catch (error) {
+    if (error instanceof BookError) return bookFailure(error);
     const message = error instanceof Error ? error.message : "The PDF could not be generated.";
     console.error("PDF export failed", error);
     return NextResponse.json({ error: message }, { status: 500 });

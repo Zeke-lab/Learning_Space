@@ -1,5 +1,7 @@
 # Learning Space Application Guide
 
+Status correction: the older deployment/account-database statements below are historical. Account integration is implemented, PR #2 was verified merged and production signup-page availability was checked on 23 November; complete production account flows remain unverified. Cloud book saving is still pending. See the local [SESSION-NOTES.md](../SESSION-NOTES.md), outside this repository, and the shared [TODO.md](TODO.md).
+
 **What it does, how to use it, and how its parts work together**
 
 Reviewed: 20 November 2026

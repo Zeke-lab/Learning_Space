@@ -1,0 +1,51 @@
+// Explicit opt-in: creates two temporary .invalid profiles and cleans up only their UUIDs.
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {spawn} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+import pg from 'pg';
+import {connectionConfig,supabaseUrl} from '../db/supabase-config.mjs';
+if(!process.argv.includes('--allow-hosted-test'))throw new Error('Pass --allow-hosted-test to create temporary profiles.');
+process.loadEnvFile('.env.local');
+const {encode}=createRequire(import.meta.url)('next-auth/jwt');
+const c=new pg.Client(connectionConfig(supabaseUrl('postgres',process.env.SUPABASE_DB_PASSWORD),'postgres'));
+const a=randomUUID(),b=randomUUID(),id=randomUUID(),secret=randomBytes(32).toString('hex'),base='http://127.0.0.1:3041';
+let server;let browser;let count=0;
+function pass(label){count++;console.log('PASS '+label);}
+try{
+ await c.connect();
+ await c.query("INSERT INTO learning_space.users(id,email,name) VALUES($1,$2,'Book test A'),($3,$4,'Book test B')",[a,`book-${a}@example.invalid`,b,`book-${b}@example.invalid`]);
+ server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','3041'],{env:{...process.env,NEXTAUTH_URL:base,NEXTAUTH_URL_INTERNAL:base,NEXTAUTH_SECRET:secret},stdio:'ignore',windowsHide:true});
+ for(let i=0;i<100;i++){try{await fetch(base+'/signin');break;}catch{await delay(100);}}
+ const cookies=await Promise.all([a,b].map(async sub=>'next-auth.session-token='+await encode({secret,token:{sub,sessionVersion:1},maxAge:600})));
+ async function req(url,who=0,body,origin=base){return fetch(base+url,{method:body?'POST':'GET',headers:{cookie:cookies[who],origin,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});}
+ assert.equal((await fetch(base+'/api/books')).status,401);pass('anonymous book access denied');
+ const outline={bookTitle:'Hosted test book',subtitle:'Private edition',estimatedTotalPages:5,tableOfContents:[{chapterNumber:1,chapterTitle:'First',estimatedPages:5,coreGoal:'Learn',sections:['Start'],prerequisiteConceptsCovered:[]}]};
+ const markdown='## Chapter 1: First\n'+['I','II','III','IV'].map(p=>'### Part '+p+'\n'+('Practice learning. '.repeat(60))).join('\n');
+ const payload={id,revision:0,topic:'Integration test',outline,chapters:[{chapterNumber:1,chapterTitle:'First',markdown}]};
+ assert.equal((await req('/api/books',0,payload,'https://untrusted.invalid')).status,403);pass('cross-origin save denied');
+ assert.equal((await req('/api/books',0,{...payload,chapters:[{chapterNumber:99,chapterTitle:'Wrong',markdown}]})).status,400);pass('invalid chapter mapping denied');
+ let response=await req('/api/books',0,payload);assert.equal(response.status,200);assert.equal((await response.json()).revision,1);pass('book and chapter saved using restricted role');
+ assert.equal((await req('/api/books/'+id,1)).status,404);assert.deepEqual(await (await req('/api/books',1)).json(),[]);pass('second user cannot list or open first user book');
+ response=await req('/api/books',0,{...payload,revision:1});assert.equal(response.status,200);
+ assert.equal((await req('/api/books',0,{...payload,revision:1})).status,409);pass('stale tab cannot overwrite newer revision');
+ response=await req('/api/export-pdf',0,{bookId:id,revision:2,bookTitle:'Ignored',markdown:'Ignored'});assert.equal(response.status,200);const bytes=Buffer.from(await response.arrayBuffer());assert.equal(bytes.subarray(0,4).toString(),'%PDF');pass('real PDF rendered and saved before download');
+ const book=await (await req('/api/books/'+id)).json();assert.equal(book.exports.length,1);
+ const exportId=book.exports[0].id;
+ response=await req('/api/books/exports/'+exportId);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+ assert.equal((await req('/api/books/exports/'+exportId,1)).status,404);pass('stored PDF round-trip and cross-user download denial');
+ assert.match(await (await req('/my-books')).text(),/Hosted test book/);assert.match(await (await req('/my-books/'+id)).text(),/Download PDF/);pass('My Books and saved PDF pages render');
+ const {default:puppeteer}=await import('puppeteer-core');
+ browser=await puppeteer.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ const page=await browser.newPage();await page.setCookie({name:'next-auth.session-token',value:cookies[0].split('=')[1],url:base});
+ await page.setViewport({width:390,height:844});await page.goto(base+'/?book='+id,{waitUntil:'networkidle0'});
+ await page.waitForFunction(()=>document.body.innerText.includes('Hosted test book'));
+ await page.screenshot({path:'tmp/my-books-mobile.png',fullPage:true});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);pass('saved book opens in mobile browser without horizontal overflow');
+ console.log(count+' hosted/local HTTP and browser checks passed.');
+}finally{
+ await browser?.close();server?.kill();
+ await c.query('DELETE FROM learning_space.users WHERE id=ANY($1::uuid[])',[[a,b]]).catch(()=>{});
+ await c.end().catch(()=>{});
+}

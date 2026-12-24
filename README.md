@@ -1,5 +1,12 @@
 # AI Book Studio / Learning Space
 
+## Cloud books and PDFs — implemented locally, release pending
+
+Signed-in users can now autosave new outlines/chapters, explicitly save existing browser books, reopen them through My Books, and retrieve private saved PDF editions. Migration 004 is installed in Supabase. The application runtime requires the restricted `DATABASE_URL` for content plus `DATABASE_AUTH_URL` for accounts; configure both in Vercel Production and deploy these changes before expecting this feature on the live site. PDFs are stored in PostgreSQL (8 MiB each), counting toward database disk space. Browser copies remain available. Details, tests and rollback are in [db/README.md](db/README.md). Older statements below that cloud saving is planned describe the previous release.
+
+
+Status note: the November descriptions below are historical where they say account changes are unmerged/undeployed or account integration is absent. PR #2 and production signup-page availability were verified on 23 November; complete production flows remain unverified. Start local work with [SESSION-NOTES.md](../SESSION-NOTES.md) (outside this repository; may be absent in another checkout) and use [TODO.md](TODO.md) for the maintained backlog.
+
 Turn a technical learning topic into an outline, generate chapters, assemble a Markdown manuscript, and download it as Markdown or PDF.
 
 Live app: https://learning-space-delta.vercel.app/
