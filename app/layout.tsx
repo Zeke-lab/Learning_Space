@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "AI Book Studio",
-  description: "Turn a technical question into a structured book.",
+  description: "Turn a learning goal into a structured book with subject-appropriate lessons and practice.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

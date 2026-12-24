@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+@font-face { font-family: "Book Myanmar"; src: url("/fonts/noto-sans-myanmar-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Book Myanmar"; src: url("/fonts/noto-sans-myanmar-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Book Thai"; src: url("/fonts/noto-sans-thai.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+
 .auth-input { display: block; width: 100%; margin-top: 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; background: #fffdf8; color: var(--ink); padding: 0.8rem; font-size: 1rem; font-weight: 400; text-transform: none; letter-spacing: normal; }
 .auth-input:focus-visible, a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
@@ -74,7 +78,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .empty-state { padding-top: 4rem; }
 .empty-line { width: 4rem; border-top: 2px solid var(--accent); }
 
-.book-reader { font-size: 1.0625rem; line-height: 1.95; overflow-wrap: anywhere; }
+.book-reader { font-family: var(--font-geist-sans), "Book Myanmar", "Book Thai", sans-serif; font-size: 1.0625rem; line-height: 1.95; overflow-wrap: anywhere; }
 .book-reader > * + * { margin-top: 1.25rem; }
 .book-reader h1, .book-reader h2, .book-reader h3, .book-reader h4, .book-reader h5, .book-reader h6 { font-weight: 650; line-height: 1.6; margin-top: 2rem; }
 .book-reader h1, .book-reader h2 { font-size: 1.65rem; }
@@ -87,7 +91,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .book-reader a { color: var(--accent-dark); text-decoration: underline; }
 .book-reader pre, .book-reader .diagram { max-width: 100%; overflow-x: auto; }
 .book-reader pre { background: #272d2a; color: #e9e3d7; padding: 1rem; border-radius: 0.6rem; font-size: 0.85rem; line-height: 1.7; overflow-wrap: normal; }
-.book-reader code { font-family: var(--font-geist-mono), monospace; }
+.book-reader code { font-family: var(--font-geist-mono), "Book Myanmar", "Book Thai", monospace; }
 .book-reader blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; color: var(--muted); }
 .book-reader table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.95rem; }
 .book-reader th, .book-reader td { border: 1px solid var(--line); padding: 0.6rem 0.8rem; text-align: left; }
