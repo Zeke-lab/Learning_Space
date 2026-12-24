@@ -50,6 +50,7 @@ export async function generateGeminiJson<T>(
   prompt: string,
   schema: z.ZodType<T>,
   responseSchema?: Record<string, unknown>,
+  signal?: AbortSignal,
 ) {
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!apiKey) {
@@ -57,6 +58,7 @@ export async function generateGeminiJson<T>(
   }
 
   const request = {
+    signal,
     method: "POST",
     headers: {
       "Content-Type": "application/json",

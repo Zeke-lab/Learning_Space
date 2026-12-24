@@ -132,3 +132,10 @@ Before integration is complete, test two real accounts against the hosted runtim
 6. Verify isolation/recovery on staging before production migration and activation.
 
 References: [PostgreSQL RLS](https://www.postgresql.org/docs/current/ddl-rowsecurity.html), [Google OIDC identity](https://developers.google.com/identity/openid-connect/openid-connect).
+
+
+## Completion repair behavior
+
+Write all chapters now finishes a pass despite individual failures, then checks the complete outline. Signed-in runs serialize a save of the latest accepted chapter ref and reload the owned book before checking completeness. Only missing/invalid chapters are retried, at most two concurrently, for up to five passes with increasing waits. A stop control aborts generation fetches and queued work; already accepted results are preserved and saved. A persistent storage/auth/conflict error ends verification with an error rather than reporting success. Each generation fetch has a 300-second timeout.
+
+Same-title chapter upserts preserve stored Markdown when a snapshot omits that chapter. Explicit successful regeneration may replace it; changing the title allows clearing mismatched content. An outline-only save should not erase previously accepted same-title text. There is no migration for this behavior change. Existing NULL rows still need successful generation; this code does not invent missing content or restore unknown deleted text.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runChapterQueue } from "../lib/chapter-queue.ts";
+import { runChapterQueue, repairMissingChapters } from "../lib/chapter-queue.ts";
 
 function deferred() {
   let resolve;
@@ -80,4 +80,50 @@ test("empty and single-chapter queues do not start extra work", async () => {
   assert.equal(calls, 0);
   assert.equal(await runChapterQueue([1], write, () => {}), true);
   assert.equal(calls, 1);
+});
+
+test("repair finishes every queued chapter and retries only actual missing content", async () => {
+  const chapters = [1, 2, 3, 4];
+  const done = new Set([1]);
+  const calls = []; let active = 0, peak = 0;
+  const result = await repairMissingChapters(async () => chapters.filter(n => !done.has(n)), async n => {
+    calls.push(n); peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve)); active--;
+    if (n !== 2 || calls.filter(x => x === 2).length > 1) done.add(n);
+    return done.has(n);
+  }, { wait: async () => {} });
+  assert.equal(result.complete, true); assert.deepEqual(result.missing, []);
+  assert.equal(peak, 2); assert.equal(calls.includes(1), false);
+  assert.equal(calls.filter(n => n === 3).length, 1);
+  assert.equal(calls.filter(n => n === 4).length, 1);
+  assert.equal(calls.filter(n => n === 2).length, 2);
+});
+
+test("repair verifies content rather than trusting an HTTP success flag", async () => {
+  let saved = false, calls = 0, checks = 0;
+  const result = await repairMissingChapters(async () => { checks++; return saved ? [] : [7]; }, async () => {
+    calls++; if (calls === 3) saved = true; return true;
+  }, { wait: async () => {} });
+  assert.equal(result.complete, true); assert.equal(calls, 3); assert.ok(checks >= 4);
+});
+
+test("persistent failures and rejections stop after five passes with exact missing chapters", async () => {
+  let calls = 0;
+  const result = await repairMissingChapters(async () => [2, 5], async () => { calls++; throw new Error("Provider unavailable"); }, { wait: async () => {} });
+  assert.equal(result.complete, false); assert.equal(calls, 10); assert.deepEqual(result.missing, [2, 5]);
+});
+
+test("stop drains active requests without starting more chapters", async () => {
+  const controller = new AbortController(); const gate = deferred(); const calls = [];
+  const result = repairMissingChapters(async () => [1, 2, 3], async n => {
+    calls.push(n); controller.abort(); await gate.promise; return false;
+  }, { signal: controller.signal, wait: async () => {} });
+  await new Promise(resolve => setImmediate(resolve)); gate.resolve();
+  assert.equal((await result).cancelled, true); assert.deepEqual(calls, [1]);
+});
+
+test("storage verification failures surface instead of reporting success or generating again", async () => {
+  let writes = 0;
+  await assert.rejects(repairMissingChapters(async () => { throw new Error("Storage offline"); }, async () => { writes++; return true; }), /Storage offline/);
+  assert.equal(writes, 0);
 });

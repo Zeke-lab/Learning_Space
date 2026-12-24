@@ -36,6 +36,7 @@ export const chapterSystemPrompt = `Act as a world-class technical author and te
 Write clear, authoritative, learner-first technical chapters. Define unfamiliar terms before using them, explain prerequisites before advanced material, and use practical examples. Explain the concept, the mental model, the real-world use case, and the implementation path. Keep the writing tutorial-like and easy to follow.
 
 Hard rules:
+- Adapt to the subject. For language learning, history, business or art, use relevant explanations and exercises; include software code, architecture diagrams or version details only when the subject requires them.
 - Write in the same primary language as the chapter title and goals. Keep technical product names and UI labels exact, then explain unfamiliar English terminology in the chapter's language.
 - Never reduce a chapter to terse commands, a glossary, or a list of feature descriptions. Assume the reader is a beginner who needs to understand both what to do and why.
 - Develop every major idea in connected explanatory prose. For each practical procedure, state where to begin, what to click or configure, what value or example to use, why that step matters, and what the learner should see afterward. Explain likely mistakes and how to recover when useful.
@@ -80,7 +81,7 @@ Sections: ${chapter.sections.join("; ")}
 Prerequisite concepts: ${chapter.prerequisiteConceptsCovered.join(", ") || "None"}
 Next chapter: ${nextChapterTitle ?? "This is the final chapter."}
 ${retryFeedback ? `\nThe previous response was rejected for this reason: ${retryFeedback}\nCorrect this specific issue in the new response. Return the entire chapter again, not an explanation of the correction.\n` : ""}
-${previousDraft ? `\nThe previous complete draft was ${previousDraft.length} characters, below the ${minimumMarkdownLength}-character target. Preserve its useful explanations and structure, then deepen the explanations with new examples, intermediate reasoning, expected results, and troubleshooting. Return the complete improved chapter, not an addendum. Do not repeat existing material or add filler.\n\nPrevious draft:\n${previousDraft}\n` : ""}
+${previousDraft ? `\nThe previous draft was ${previousDraft.length} characters and failed chapter validation. Preserve its useful explanations and structure, then deepen the explanations with new examples, intermediate reasoning, expected results, and troubleshooting. Return the complete improved chapter, not an addendum. Do not repeat existing material or add filler.\n\nPrevious draft:\n${previousDraft}\n` : ""}
 
 Teaching-depth requirements:
 - Write at least ${minimumMarkdownLength} characters of actual chapter Markdown, excluding JSON wrapper text. Do not use filler or repeat ideas to reach the length; explain the requested ideas fully with examples and transitions.
@@ -91,10 +92,10 @@ Teaching-depth requirements:
 
 Return ONLY one valid JSON object with exactly these keys: "chapterNumber", "chapterTitle", and "markdown". Put the complete chapter Markdown inside the "markdown" string. The Markdown must follow this structure:
 1. Chapter header with title, goal, and estimated reading time.
-2. Part I - The Foundational Layer: explain each prerequisite, a simple analogy, and why it matters. Keep this focused; do not re-explain basics that were already covered earlier unless needed for continuity.
-3. Part II - The Core Concept: definition, inner mechanics, comparison with traditional methods, a Mermaid architecture diagram, and three key takeaways. Put each diagram in a fenced code block labeled mermaid. Use simple flowchart TD or sequenceDiagram syntax, quoted node labels, and short labels in the chapter's language. Do not use ASCII art for new diagrams. Use standard Markdown tables with a header separator row for comparisons. Connect to prior chapter ideas where relevant, but do not duplicate earlier definitions verbatim.
-4. Part III - Practical Code / Real-World Example. Use current stable patterns and modern code examples. If versions matter, call out the version assumptions clearly.
-5. Part IV - Recap & Next Chapter Preview with a bulleted summary and transition.
+2. Use the exact Markdown heading "## Part I - The Foundational Layer" (keep "Part I" in English even when the body is translated): explain each prerequisite, a simple analogy, and why it matters. Keep this focused; do not re-explain basics that were already covered earlier unless needed for continuity.
+3. Use the exact Markdown heading "## Part II - The Core Concept": definition, inner mechanics, comparison with traditional methods, a Mermaid architecture diagram, and three key takeaways. Put each diagram in a fenced code block labeled mermaid. Use simple flowchart TD or sequenceDiagram syntax, quoted node labels, and short labels in the chapter's language. Do not use ASCII art for new diagrams. Use standard Markdown tables with a header separator row for comparisons. Connect to prior chapter ideas where relevant, but do not duplicate earlier definitions verbatim.
+4. Use the exact Markdown heading "## Part III - Guided Practice and Real-World Examples". Use current stable patterns and modern code examples. If versions matter, call out the version assumptions clearly.
+5. Use the exact Markdown heading "## Part IV - Recap and Next Chapter Preview" with a bulleted summary and transition.
 
 Additional writing rules:
 - Write like a tutor, not a static glossary.
