@@ -1,5 +1,7 @@
 # Google account sign-in setup
 
+Status correction: statements below that account changes are not deployed describe the 20 November snapshot. PR #2 was subsequently verified merged and production `/signup` returned HTTP 200 on 23 November. Production database/email configuration and complete account flows still require verification; page availability does not prove those work. Current local operational context is in [SESSION-NOTES.md](../SESSION-NOTES.md), outside this repository; retain the setup/test history below.
+
 ## Account expansion on this branch — 20 November 2026
 
 This branch adds permanent Supabase UUID profiles for Google and email/password accounts, signup at `/signup`, verification at `/verify-email`, email/password sign-in at `/signin`, resend at `/resend-verification`, recovery at `/forgot-password`, and password replacement at `/reset-password`. These changes are not yet deployed. The sections below describe the earlier deployed Google-only release unless explicitly updated here.

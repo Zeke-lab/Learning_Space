@@ -17,8 +17,8 @@ export default async function AccountPage() {
         <dt className="field-label">Name</dt><dd className="mt-2 mb-5">{session.user.name ?? "Learner"}</dd>
         <dt className="field-label">Email</dt><dd className="mt-2 break-all">{session.user.email}</dd>
       </dl>
-      <p className="mb-8 leading-7 text-[var(--muted)]">Your signed-in workspace is separate from the guest workspace on this device. Books are not synced across devices yet.</p>
-      <AuthButtons action="signout" />
+      <p className="mb-8 leading-7 text-[var(--muted)]">Your signed-in workspace is separate from the guest workspace on this device. Books saved to My Books are available across devices. Unsaved browser books stay on this device.</p>
+      <Link href="/my-books" className="secondary-button mr-4">My Books</Link><AuthButtons action="signout" />
     </main>
   );
 }

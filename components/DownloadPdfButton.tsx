@@ -5,9 +5,11 @@ import { useState } from "react";
 export default function DownloadPdfButton({
   bookTitle,
   markdown,
+  beforeDownload,
 }: {
   bookTitle: string;
   markdown: string;
+  beforeDownload?: () => Promise<{ bookId: string; revision: number }>;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -17,10 +19,11 @@ export default function DownloadPdfButton({
     setLoading(true);
     setError("");
     try {
+      const saved = await beforeDownload?.();
       const response = await fetch("/api/export-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookTitle, markdown }),
+        body: JSON.stringify({ bookTitle, markdown, ...saved }),
       });
       if (!response.ok) {
         const data = response.headers.get("content-type")?.includes("application/json")

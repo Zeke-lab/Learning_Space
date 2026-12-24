@@ -1,3 +1,5 @@
+Start with the local workspace [SESSION-NOTES.md](../SESSION-NOTES.md), then read task-relevant records and preserve unfinished work. That entry and `../project-notes/` are outside this Git repository and may be absent in another checkout; if unavailable, use `TODO.md` and relevant setup docs and reverify current state. Update the same local entry after meaningful changes; keep private operational notes out of commits.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

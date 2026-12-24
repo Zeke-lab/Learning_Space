@@ -1,8 +1,37 @@
 # AI Book Studio TODO
 
-Last reviewed: 2026-11-20 (Asia/Bangkok).
+Local resume entry: [SESSION-NOTES.md](../SESSION-NOTES.md), outside this Git repository. This file remains the implementation backlog. The entry records newer operational checks; dated verification below remains historical evidence, not a fresh test run. If the local entry is unavailable in another checkout, reverify live state before consequential work.
+
+Last reviewed: 2026-11-23 (Asia/Bangkok).
 
 Checked items describe implemented work or the specific verification named. They do not mean every generated book has been reviewed for accuracy or teaching quality.
+
+## Cloud saving implementation — local, awaiting deployment
+
+- [x] Connect account-owned books and chapters to the existing tables with transaction ownership context and stale-save protection.
+- [x] Add My Books, reopen saved books, explicit browser-book import, and autosave for new signed-in books.
+- [x] Store generated PDFs privately in the existing exports table via migration 004 (8 MiB per PDF); retrieve owned editions without public links.
+- [x] Pass 39 automated tests, 22 schema checks, lint, TypeScript/production build, and 10 hosted/local HTTP/browser checks including PDF byte round-trip, account isolation, stale saves, and mobile opening. Temporary hosted profiles and their books/PDFs were removed.
+- [x] Install migration 004 in hosted Supabase and verify the content role grants. PDF bytes now use database space; external object storage remains a future scaling option.
+- [ ] Configure restricted `DATABASE_URL` in Vercel Production alongside `DATABASE_AUTH_URL`, deploy these source changes, and verify real Google login -> generate -> reopen -> PDF download on a second device.
+
+This section supersedes the older statements that cloud saving is unimplemented. Local/hosted integration checks do not mean the new UI is deployed. See `db/README.md` for API contract, tests, limits and rollback guidance.
+
+## Recovered status and next steps — 23 November 2026
+
+Recovered from the earlier "Now I want to test it" chat, this checklist, local commits, and fresh GitHub/production checks.
+
+- [x] Implement book outlines, parallel chapter generation, browser recovery, and formatted Markdown/PDF downloads; retain the detailed implementation and verification record below.
+- [x] Provision Supabase schema and restricted connections; implement permanent profiles, signup, verification, password login, and recovery.
+- [x] Connect Resend locally and observe verification/recovery test emails delivered to the owner. Sending remains restricted to the owner test recipient in the local setup.
+- [x] Merge [PR #2](https://github.com/Zeke-lab/Learning_Space/pull/2). GitHub reports merged, and the production `/signup` page returns HTTP 200 on 23 November. Earlier chat reports that it was a draft and returned 404 are historical.
+- [ ] Verify the production database/email configuration and complete real signup -> email verification -> login -> logout -> password recovery tests over HTTPS, plus a real Google callback test. A working signup page alone does not verify these flows.
+- [ ] Configure a verified custom email sending domain and test delivery to another recipient before opening email signup to everyone.
+- [ ] Complete a second-real-account/guest-recovery test and Google publishing/branding requirements.
+- [ ] Implement private cloud book/chapter saving, book history/refetching, export object storage, local-book import, and ownership checks that prevent cross-user access.
+- [ ] Review complete generated books for tutor quality, repeated explanations, Myanmar wording, and runnable examples against explicit technology versions.
+
+The remaining sections retain the broader reliability, editing, export, accessibility, regression, and product-idea backlog. Prior test results below are historical evidence; they were not rerun during this documentation review. The local checkout remains on `feat/persistent-account-schema`; remote `main` is `296cfeed37ea01a23d76b0e010482a721bf2871b` at this review.
 
 ## Account work added on this branch — 20 November 2026
 
@@ -15,15 +44,16 @@ Checked items describe implemented work or the specific verification named. They
 - [x] Pass 38 unit/lifecycle tests, 22 schema checks, lint, production build, 11 legacy HTTP checks and 8 hosted account HTTP checks; remove temporary hosted test accounts.
 - [x] Connect a sending-only Resend key locally, restrict the shared sender to the owner test recipient, and observe Delivered status for real verification/recovery emails. Verify/reset the temporary account and remove it afterward. Revoke/replace the initial unused key before sending.
 - [ ] Configure a verified custom sending domain to email other users. The Vercel `vercel.app` address is a shared website domain, not an owned email domain. Confirm inbox/spam placement with recipients.
-- [ ] Deploy these account changes with restricted database/email secrets; retest real Google callback and HTTPS behavior.
+- [x] Merge the account changes through PR #2 and confirm the production signup page is available (HTTP 200 on 23 November).
+- [ ] Verify restricted database/email secrets in production and retest complete account flows, real Google callback, and HTTPS behavior.
 
-The older production behavior and milestone checks below are retained for context. Implemented account flows above do not mean email delivery or deployment is complete.
+The older production behavior and milestone checks below are retained for context. The production signup page is now available; complete production account/email behavior still needs verification.
 
 ## Current product
 
 `Topic -> Book outline -> Up to two concurrent chapters -> Ordered Markdown manuscript -> Markdown/PDF download`
 
-The app generates a curriculum first, then writes chapters independently. The manuscript follows outline order even when chapter requests finish out of order. Google sign-in is deployed for the registered test owner; books recover from account-scoped browser localStorage. There is no production database connection or persistent account/book storage yet.
+The app generates a curriculum first, then writes chapters independently. The manuscript follows outline order even when chapter requests finish out of order. Google sign-in was verified for the registered test owner; books recover from account-scoped browser localStorage. Supabase is provisioned and persistent account storage is implemented when `DATABASE_AUTH_URL` is configured. Production account/database behavior still needs verification; cloud book storage and history are not implemented.
 
 ## Completed implementation
 
@@ -118,22 +148,23 @@ Live app: https://learning-space-delta.vercel.app/
 - [x] Create dedicated Google Cloud project/client and register exact localhost/production callbacks; verify real Google sign-in, profile/reload persistence, and sign-out/protected-page denial locally and on the deployed domain.
 - [x] Save Google credentials and distinct local/production session secrets privately; merge to main, deploy, and verify main CI success.
 - [ ] Complete Google publishing/branding requirements and verify access beyond the registered owner before public launch (currently External/Testing).
-- [x] Implement Google and email/password signup with verification/recovery on this branch; inbox delivery and deployment remain pending above.
+- [x] Implement Google and email/password signup with verification/recovery, merged through PR #2; owner-only email delivery was tested locally. Complete production verification remains pending above.
 - [x] Persist Google-authenticated and newly registered profiles with UUIDs when `DATABASE_AUTH_URL` is configured.
 - [x] Store only secure password hashes; never store or log plaintext passwords.
 - [x] Choose PostgreSQL and locate the owner's Supabase Free Learning space project in Sydney (`wgzfhrtibckrikcppmlq`).
 - [ ] Choose/provision private object storage for saved PDF/export files.
-- [x] Design a PostgreSQL schema for profiles, folders, books, chapters, generation attempts, and private export metadata; add executable migration and isolated ownership/constraint checks in `db/` (not connected or deployed).
-- [x] Step 1: add a forward migration to permanent UUID account IDs, separate Google identity mapping, and private optional password/verification/reset tables; verify populated-data migration and ownership isolation with 22 database checks. Registration endpoints and a hosted connection remain pending.
+- [x] Design a PostgreSQL schema for profiles, folders, books, chapters, generation attempts, and private export metadata; add executable migration and isolated ownership/constraint checks in `db/`. Hosted schema/connection work is recorded in steps 2a/2b; book APIs remain pending.
+- [x] Step 1: add a forward migration to permanent UUID account IDs, separate Google identity mapping, and private optional password/verification/reset tables; verify populated-data migration and ownership isolation with 22 database checks. Registration endpoints and hosted connections were subsequently implemented as recorded above.
 - [x] Step 2a: apply migrations 001/002 to the owner's empty Supabase project; verify nine tables, forced RLS on six content tables, and denied schema access for anon/authenticated API roles.
 - [x] Step 2b: privately configure the existing database password, provision restricted content/authentication roles, and pass both hosted connection checks over certificate-verified TLS. Bundle the official Supabase CA certificate; no administrator credentials are deployed.
-- [ ] Connect verified Google identities to persistent profiles and implement transaction-scoped, ownership-checked book/chapter APIs before moving browser data into cloud storage.
+- [x] Connect verified Google identities to persistent UUID profiles when `DATABASE_AUTH_URL` is configured.
+- [ ] Implement transaction-scoped, ownership-checked book/chapter APIs before moving browser data into cloud storage.
 - [ ] Associate every saved book/file with an authenticated owner and enforce ownership on every read/write/download.
 - [ ] Add book history and fetch a user's saved books/files back into the UI.
 - [ ] Decide how to import existing localStorage books into an account without losing local content.
 - [ ] Test that user A cannot list or download user B's books, including direct file URLs.
 
-There is currently no database shared by users, and the current Google sign-in implementation does not persist account records. In a typical account system, Google sign-in creates or finds a database user record on first sign-in, while self-service registration creates one; sessions then refer to that durable user identity. Password-based registration stores a password hash, not the password itself. localStorage belongs to the browser profile and website origin; it does not provide authenticated per-user ownership or multi-device sync. Generated PDFs are downloaded rather than stored in a durable backend.
+Supabase now holds the hosted schema, and the account implementation creates or finds durable UUID profiles when the authentication database connection is configured. Production account persistence still needs verification. Book content remains in browser localStorage: it belongs to the browser profile and website origin and does not provide server-enforced per-user ownership or multi-device sync. Generated PDFs are downloaded rather than stored in a durable backend. Password-based registration stores a password hash, not the password itself.
 
 ### 2. Reliability and production readiness
 

@@ -5,43 +5,12 @@ import dynamic from "next/dynamic";
 
 import {
   generatedChapterSchema,
-  hasCompleteChapterSections,
-  minimumChapterMarkdownLength,
 } from "@/schemas/book";
 import type { BookChapter, BookOutline, GeneratedChapter } from "@/types/book";
+import { compileBook, slugify, isGeneratedChapterFor } from "@/lib/book-manuscript";
 import { runChapterQueue } from "@/lib/chapter-queue";
 
 const DownloadPdfButton = dynamic(() => import("@/components/DownloadPdfButton"), { ssr: false });
-
-function slugify(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-}
-
-function isGeneratedChapterFor(chapter: BookChapter, candidate: unknown): candidate is GeneratedChapter {
-  if (!candidate || typeof candidate !== "object") return false;
-
-  const generated = candidate as Partial<GeneratedChapter>;
-  return (
-    generated.chapterNumber === chapter.chapterNumber &&
-    generated.chapterTitle === chapter.chapterTitle &&
-    typeof generated.markdown === "string" &&
-    generated.markdown.trim().length >= minimumChapterMarkdownLength(chapter.estimatedPages) &&
-    hasCompleteChapterSections(generated.markdown)
-  );
-}
-
-function compileBook(outline: BookOutline, chapters: GeneratedChapter[]) {
-  const chapterMap = new Map(
-    chapters
-      .filter((generated) =>
-        outline.tableOfContents.some((chapter) => isGeneratedChapterFor(chapter, generated)),
-      )
-      .map((chapter) => [chapter.chapterNumber, chapter]),
-  );
-  const contents = outline.tableOfContents.map((chapter) => `${chapter.chapterNumber}. [${chapter.chapterTitle}](#chapter-${chapter.chapterNumber}-${slugify(chapter.chapterTitle)})`).join("\n");
-  const body = outline.tableOfContents.map((chapter) => chapterMap.get(chapter.chapterNumber)?.markdown ?? `## Chapter ${chapter.chapterNumber}: ${chapter.chapterTitle}\n\n_Not generated yet._`).join("\n\n---\n\n");
-  return `# ${outline.bookTitle}\n\n_${outline.subtitle}_\n\nEstimated length: ${outline.estimatedTotalPages} pages\n\n## Table of Contents\n\n${contents}\n\n---\n\n${body}\n`;
-}
 
 async function readApiResponse(response: Response) {
   const contentType = response.headers.get("content-type") ?? "";
@@ -51,7 +20,41 @@ async function readApiResponse(response: Response) {
   return response.json() as Promise<{ error?: string } & Record<string, unknown>>;
 }
 
-export default function BookWorkspace({ storageKey, accountControls }: { storageKey: string; accountControls: ReactNode }) {
+type SavedBook = { id: string; revision: number; topic: string; outline: BookOutline; chapters: GeneratedChapter[] };
+export default function BookWorkspace({ storageKey, accountControls, signedIn = false, initialBook, loadError = "" }: { storageKey: string; accountControls: ReactNode; signedIn?: boolean; initialBook?: SavedBook; loadError?: string }) {
+  const cloud = useRef<{ id: string; revision: number; fingerprint?: string }>({ id: initialBook?.id ?? "", revision: initialBook?.revision ?? 0, fingerprint: initialBook ? JSON.stringify({ topic: initialBook.topic, outline: initialBook.outline, chapters: initialBook.chapters }) : undefined });
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const [cloudEnabled, setCloudEnabled] = useState(Boolean(initialBook));
+  const [saveStatus, setSaveStatus] = useState(loadError);
+  const cloudFailure = useRef(false);
+  function saveBook() {
+    if (!outline || !signedIn) return Promise.reject(new Error("Sign in and create a book first."));
+    if (!cloud.current.id) cloud.current = { id: crypto.randomUUID(), revision: 0 };
+    const target = cloud.current;
+    const snapshot = { topic: topic.trim() || outline.bookTitle, outline, chapters };
+    const fingerprint = JSON.stringify(snapshot);
+    setSaveStatus("Saving to your account...");
+    const task = saveQueue.current.catch(() => {}).then(async () => {
+      if (cloudFailure.current) throw new Error("Reopen this book from My Books to resolve the save conflict.");
+      if (target.fingerprint === fingerprint) { setSaveStatus("Saved to your account"); return { bookId: target.id, revision: target.revision }; }
+      const response = await fetch("/api/books", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...snapshot, id: target.id, revision: target.revision }) });
+      const result = await response.json();
+      if (!response.ok) { if (response.status === 409 && target === cloud.current) cloudFailure.current = true; throw new Error(result.error ?? "Book could not be saved."); }
+      target.revision = result.revision;
+      target.fingerprint = fingerprint;
+      try {
+        if (target === cloud.current) {
+          const local = JSON.parse(window.localStorage.getItem(storageKey) ?? "null");
+          if (local) window.localStorage.setItem(storageKey, JSON.stringify({ ...local, cloud: { id: target.id, revision: target.revision } }));
+        }
+      } catch { /* Cloud save succeeded even if the browser is full. */ }
+      setSaveStatus("Saved to your account");
+      return { bookId: target.id, revision: target.revision };
+    });
+    saveQueue.current = task;
+    return task.catch(e => { setSaveStatus(e.message); throw e; });
+  }
+
   const [topic, setTopic] = useState("");
   const [outline, setOutline] = useState<BookOutline | null>(null);
   const [chapters, setChapters] = useState<GeneratedChapter[]>([]);
@@ -93,12 +96,19 @@ export default function BookWorkspace({ storageKey, accountControls }: { storage
   useEffect(() => {
     let restoredOutline: BookOutline | null = null;
     let restoredChapters: GeneratedChapter[] = [];
+    let restoredTopic = "";
+    let restoredCloud = false;
 
     try {
       const saved = window.localStorage.getItem(storageKey);
       if (saved) {
-        const parsed = JSON.parse(saved) as { outline?: BookOutline; chapters?: GeneratedChapter[] };
+        const parsed = JSON.parse(saved) as { outline?: BookOutline; chapters?: GeneratedChapter[]; topic?: string; cloud?: {id: string; revision: number} };
         restoredOutline = parsed.outline ?? null;
+        restoredTopic = typeof parsed.topic === "string" ? parsed.topic : "";
+        if (!initialBook && signedIn && parsed.cloud && /^[0-9a-f-]{36}$/.test(parsed.cloud.id) && Number.isInteger(parsed.cloud.revision)) {
+          cloud.current = parsed.cloud;
+          restoredCloud = true;
+        }
         restoredChapters = Array.isArray(parsed.chapters) ? parsed.chapters : [];
       }
     } catch {
@@ -108,15 +118,17 @@ export default function BookWorkspace({ storageKey, accountControls }: { storage
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      setOutline(restoredOutline);
-      setChapters(restoredChapters);
+      setOutline(initialBook?.outline ?? restoredOutline);
+      setTopic(initialBook?.topic ?? restoredTopic);
+      if (restoredCloud) setCloudEnabled(true);
+      setChapters(initialBook?.chapters ?? restoredChapters);
       setHasRestoredSession(true);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [storageKey]);
+  }, [storageKey, initialBook, signedIn]);
 
   useEffect(() => {
     if (!hasRestoredSession) return;
@@ -126,12 +138,20 @@ export default function BookWorkspace({ storageKey, accountControls }: { storage
       return;
     }
 
-    window.localStorage.setItem(storageKey, JSON.stringify({ outline, chapters }));
-  }, [hasRestoredSession, outline, chapters, storageKey]);
+    window.localStorage.setItem(storageKey, JSON.stringify({ outline, chapters, topic, cloud: cloud.current.id ? { id: cloud.current.id, revision: cloud.current.revision } : undefined }));
+  }, [hasRestoredSession, outline, chapters, storageKey, topic]);
+
+  useEffect(() => {
+    if (!hasRestoredSession || !cloudEnabled || !outline || loadError) return;
+    const timer = window.setTimeout(() => { void saveBook().catch(() => {}); }, 700);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outline, chapters, cloudEnabled, hasRestoredSession]);
 
   async function handleOutlineSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (generationBusy.current || loading) return;
+    cloud.current = { id: crypto.randomUUID(), revision: 0 }; cloudFailure.current = false; setCloudEnabled(signedIn);
     setLoading(true); setError(""); setOutline(null); setChapters([]); setChapterErrors({});
     try {
       const response = await fetch("/api/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic }) });
@@ -225,6 +245,7 @@ export default function BookWorkspace({ storageKey, accountControls }: { storage
 
   function clearBook() {
     if (generationBusy.current) return;
+    cloud.current = { id: "", revision: 0 }; cloudFailure.current = false; setCloudEnabled(false); setSaveStatus("");
     setOutline(null);
     setChapters([]);
     setChapterErrors({});
@@ -241,8 +262,9 @@ export default function BookWorkspace({ storageKey, accountControls }: { storage
 
   return (
     <main className="min-h-screen px-5 py-6 sm:px-8 lg:px-12">
+      {loadError && <p role="alert">{loadError}</p>}
       <div className="mx-auto max-w-6xl">
-        <header className="flex items-center justify-between border-b border-[var(--line)] pb-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[var(--ink)] text-sm font-bold text-[var(--paper)]">AB</span><span className="text-sm font-semibold tracking-[0.12em] text-[var(--ink)] uppercase">AI Book Studio</span></div>{accountControls}</header>
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[var(--ink)] text-sm font-bold text-[var(--paper)]">AB</span><span className="text-sm font-semibold tracking-[0.12em] text-[var(--ink)] uppercase">AI Book Studio</span></div>{accountControls}</header>
         <section className="grid gap-10 py-14 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end lg:py-20"><div><p className="mb-4 text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">A complete technical guide, built in chapters</p><h1 className="max-w-4xl text-5xl leading-[0.98] font-semibold tracking-[-0.045em] text-[var(--ink)] sm:text-7xl">Turn one question into a book to devlop.</h1><p className="mt-6 max-w-xl text-lg leading-8 text-[var(--muted)]">Generate the curriculum first. Then write each chapter with its foundations, mechanics, examples, and next steps intact.</p></div><aside className="border-l-2 border-[var(--accent)] pl-5 text-sm leading-6 text-[var(--muted)]"><p className="font-semibold text-[var(--ink)]">The book pipeline</p><p className="mt-2">Outline. Write two chapters at a time. Assemble. Export.</p></aside></section>
         <form className="grid gap-4 border-y border-[var(--line)] py-5 md:grid-cols-[1fr_auto] md:items-end" onSubmit={handleOutlineSubmit}><div><label className="field-label" htmlFor="topic">What technical subject should become a book?</label><textarea className="field-input min-h-32 resize-y" id="topic" value={topic} onChange={(event) => setTopic(event.target.value)} onKeyDown={handleTopicKeyDown} placeholder="e.g. Vector Databases and RAG" maxLength={10000} required /><div className="mt-2 text-right text-xs text-[var(--muted)]" aria-live="polite">{topic.length.toLocaleString()} / 10,000 characters</div></div><button className="primary-button" type="submit" disabled={loading || hasActiveChapters || isWritingAll}>{loading ? "Building outline..." : "Generate outline"}</button></form>
         <div aria-live="polite" className="min-h-10 pt-4">{error && <p className="text-sm font-medium text-[var(--error)]">{error}</p>}</div>
@@ -267,7 +289,9 @@ export default function BookWorkspace({ storageKey, accountControls }: { storage
                 </button>
                 <button className="secondary-button" type="button" onClick={clearBook} disabled={hasActiveChapters || isWritingAll}>Clear book</button>
                 {generatedCount > 0 && <button className="secondary-button" type="button" onClick={downloadBook}>Download Markdown</button>}
-                <DownloadPdfButton bookTitle={outline.bookTitle} markdown={compiledBook} />
+                {signedIn && <button className="secondary-button" type="button" disabled={hasActiveChapters || isWritingAll} onClick={() => { setCloudEnabled(true); void saveBook().catch(() => {}); }}>Save to My Books</button>}
+                <DownloadPdfButton bookTitle={outline.bookTitle} markdown={compiledBook} beforeDownload={signedIn ? saveBook : undefined} />
+                <span role="status" className="text-sm">{saveStatus}</span>
               </div>
             </div>
             {hasActiveChapters && (
