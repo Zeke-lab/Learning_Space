@@ -43,6 +43,17 @@ try{
  await page.waitForFunction(()=>document.body.innerText.includes('Hosted test book'));
  await page.screenshot({path:'tmp/my-books-mobile.png',fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);pass('saved book opens in mobile browser without horizontal overflow');
+ for (const width of [390,1280]) {
+  await page.setViewport({width,height:844});await page.goto(base+'/account',{waitUntil:'networkidle0'});
+  await page.waitForSelector('nav[aria-label="Account actions"]');
+  const bounds=await page.$eval('nav[aria-label="Account actions"]',nav=>{
+   const a=nav.querySelector('a').getBoundingClientRect(),b=nav.querySelector('button').getBoundingClientRect();
+   return {overlap:a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top,overflow:document.documentElement.scrollWidth>innerWidth};
+  });
+  assert.equal(bounds.overlap,false);assert.equal(bounds.overflow,false);
+  await page.screenshot({path:`tmp/account-${width}.png`,fullPage:true});
+ }
+ pass('account actions do not overlap at mobile and desktop widths');
  console.log(count+' hosted/local HTTP and browser checks passed.');
 }finally{
  await browser?.close();server?.kill();
