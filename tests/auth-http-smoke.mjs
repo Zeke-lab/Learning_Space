@@ -51,8 +51,14 @@ await withServer(3033, true, async (base) => {
   pass("anonymous account data is rejected without a cacheable profile");
 
   const page = await fetch(`${base}/account`, { redirect: "manual" });
-  assert.equal(page.status, 307);
-  assert.ok(page.headers.get("location").endsWith("/signin"));
+  // A loading boundary may flush public loading UI before Next emits its redirect.
+  if (page.status === 307) assert.ok(page.headers.get("location").endsWith("/signin"));
+  else {
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /<meta(?=[^>]*http-equiv="refresh")(?=[^>]*content="1;url=\/signin")[^>]*>/);
+    assert.doesNotMatch(html, /<dd[ >]/);
+  }
   pass("account page redirects signed-out visitors");
 
   const providers = await (await fetch(`${base}/api/auth/providers`)).json();

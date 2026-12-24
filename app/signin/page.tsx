@@ -23,7 +23,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         {googleAuthConfigured(process.env) && <AuthButtons action="signin" />}
         <p className="my-7 border-t border-[var(--line)] pt-6 text-sm text-[var(--muted)]">Or use your email</p>
         <EmailAccountForm mode="signin" enabled={databaseAuthConfigured()} />
-        <p className="mt-6 text-sm leading-6 text-[var(--muted)]">Books currently stay on this device. Cloud saving and syncing are not available yet. Existing guest books stay in the guest workspace.</p>
+        <p className="mt-6 text-sm leading-6 text-[var(--muted)]">Signed-in books saved to My Books are available across devices. Existing guest books stay in the guest workspace.</p>
       </> : <p role="status" className="mt-5 leading-7 text-[var(--muted)]">Google sign-in is temporarily unavailable. You can continue using Book Studio on this device.</p>}
     </main>
   );

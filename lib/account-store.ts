@@ -9,14 +9,13 @@ let pool: Pool | undefined;
 export function databaseAuthConfigured() { return Boolean(process.env.DATABASE_AUTH_URL?.trim()); }
 function getPool() {
   if (!pool) pool = new Pool({ ...connectionConfig(process.env.DATABASE_AUTH_URL, "learning_space_authenticator"),
-    max: 3, idleTimeoutMillis: 10000, application_name: "LearningSpace:authentication" });
+    max: 3, idleTimeoutMillis: 60000, keepAlive: true, application_name: "LearningSpace:authentication" });
   return pool;
 }
 const transaction: Transaction = async run => {
   const client = await getPool().connect();
   try {
-    await client.query("BEGIN");
-    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
     const result = await run(client);
     await client.query("COMMIT");
     return result;

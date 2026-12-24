@@ -6,6 +6,15 @@ Last reviewed: 2026-11-23 (Asia/Bangkok).
 
 Checked items describe implemented work or the specific verification named. They do not mean every generated book has been reviewed for accuracy or teaching quality.
 
+## Navigation speed and account layout follow-up
+
+- [x] Fix the overlapping My Books/Sign out controls using a wrapping, spaced action row.
+- [x] Add public account/library loading states and prefetch the signed-in navigation links.
+- [x] Configure single-region Vercel functions in Sydney (`syd1`) to match Supabase; live responses before this change showed `sin1::iad1`.
+- [x] Reuse bounded PostgreSQL pools for 60 seconds and combine transaction setup statements to remove one authentication round trip; retain per-request session-version and ownership checks.
+- [x] Correct the old sign-in footer to describe the deployed cloud library.
+- [ ] Verify the new production region and live account layout after deployment. No precise authenticated before/after timing claim has been established.
+
 ## Cloud saving implementation — local, awaiting deployment
 
 - [x] Connect account-owned books and chapters to the existing tables with transaction ownership context and stale-save protection.
