@@ -10,7 +10,7 @@ export default async function BookReader({params}:{params:Promise<{id:string}>})
  const session=await getAppSession();if(!session)redirect('/signin');const {id}=await params;if(!uuid.safeParse(id).success)notFound();
  let book;
  try{book=await books.load(session.user.id,id);}catch(e){if(e instanceof BookError && e.status===404)notFound();return <main className="p-8"><Link href="/my-books">My Books</Link><p role="alert">Book storage is unavailable. Please retry later.</p></main>;}
- return <main id="book-top" className="mx-auto max-w-3xl px-6 py-12">
+ return <main id="book-top" className="mx-auto w-full min-w-0 max-w-3xl px-6 py-12">
   <nav aria-label="Page navigation" className="sticky-navigation flex flex-wrap items-center gap-3">
    <Link href="/my-books" className="secondary-button inline-flex items-center">Back to My Books</Link>
    <Link href="/" className="secondary-button inline-flex items-center">Back to Book Studio</Link>

@@ -7,7 +7,7 @@ export default async function MyBooks(){
  const session=await getAppSession();if(!session)redirect('/signin');
  let list: Awaited<ReturnType<typeof books.list>>=[];let unavailable=false;
  try{list=await books.list(session.user.id);}catch{unavailable=true;}
- return <main className="mx-auto max-w-4xl px-6 py-12">
+ return <main className="mx-auto w-full min-w-0 max-w-4xl px-6 py-12">
  <nav aria-label="Page navigation" className="sticky-navigation flex flex-wrap items-center gap-3"><Link href="/" className="secondary-button inline-flex items-center">Back to Book Studio</Link></nav>
  <p className="eyebrow mt-12">Your learning space</p><h1 className="mt-3 text-4xl font-semibold">My Books</h1>
  <p className="my-6 text-[var(--muted)]">Open a book to read your saved chapters. You can continue writing or download saved PDF editions from its reading page.</p>
