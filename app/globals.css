@@ -78,6 +78,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .empty-state { padding-top: 4rem; }
 .empty-line { width: 4rem; border-top: 2px solid var(--accent); }
 
+.sticky-navigation { position: sticky; top: 0; z-index: 40; padding: 0.75rem 0; border-bottom: 1px solid var(--line); background: var(--paper); }
+
 .book-reader { font-family: var(--font-geist-sans), "Book Myanmar", "Book Thai", sans-serif; font-size: 1.0625rem; line-height: 1.95; overflow-wrap: anywhere; }
 .book-reader > * + * { margin-top: 1.25rem; }
 .book-reader h1, .book-reader h2, .book-reader h3, .book-reader h4, .book-reader h5, .book-reader h6 { font-weight: 650; line-height: 1.6; margin-top: 2rem; }
