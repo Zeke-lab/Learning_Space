@@ -5,17 +5,19 @@ import { books } from "@/lib/book-store";
 import { uuid } from "@/lib/book-http";
 import { BookError } from "@/lib/book-service";
 import { markdownToHtml } from "@/lib/markdown-html";
+import PageNavigation from "@/components/PageNavigation";
 export const dynamic="force-dynamic";
 export default async function BookReader({params}:{params:Promise<{id:string}>}){
  const session=await getAppSession();if(!session)redirect('/signin');const {id}=await params;if(!uuid.safeParse(id).success)notFound();
  let book;
  try{book=await books.load(session.user.id,id);}catch(e){if(e instanceof BookError && e.status===404)notFound();return <main className="p-8"><Link href="/my-books">My Books</Link><p role="alert">Book storage is unavailable. Please retry later.</p></main>;}
- return <main id="book-top" className="mx-auto w-full min-w-0 max-w-3xl px-6 py-12">
-  <nav aria-label="Page navigation" className="sticky-navigation flex flex-wrap items-center gap-3">
+ return <main id="book-top" className="w-full min-w-0">
+  <PageNavigation contentWidth="reader">
    <Link href="/my-books" className="secondary-button inline-flex items-center">Back to My Books</Link>
    <Link href="/" className="secondary-button inline-flex items-center">Back to Book Studio</Link>
    <a href="#book-contents" className="secondary-button inline-flex items-center">Contents</a>
-  </nav>
+  </PageNavigation>
+  <div className="mx-auto w-full min-w-0 max-w-3xl px-6 pb-12">
   <header className="my-10">
    <p className="eyebrow">Your bookshelf</p>
    <h1 className="mt-3 text-4xl font-semibold break-words">{book.outline.bookTitle}</h1>
@@ -45,5 +47,6 @@ export default async function BookReader({params}:{params:Promise<{id:string}>})
    <h2 className="mb-4 text-2xl font-semibold">Saved PDFs</h2>
    {book.exports.length?<ul>{book.exports.map(e=><li className="border-b py-4" key={e.id}><a className="underline" href={`/api/books/exports/${e.id}`}>Download PDF · revision {e.book_revision}</a></li>)}</ul>:<p>No PDF saved yet. Choose Continue writing, then Download PDF to generate and save an edition.</p>}
   </section>
+  </div>
  </main>;
 }
