@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AuthButtons from "@/components/AuthButtons";
 import { getAppSession } from "@/lib/auth";
+import PageNavigation from "@/components/PageNavigation";
 
 export const dynamic = "force-dynamic";
 
@@ -9,10 +10,11 @@ export default async function AccountPage() {
   const session = await getAppSession();
   if (!session) redirect("/signin");
   return (
-    <main className="mx-auto w-full max-w-xl px-6 py-16 sm:py-24">
-      <nav aria-label="Page navigation" className="sticky-navigation flex flex-wrap items-center gap-3">
+    <main className="w-full min-w-0">
+      <PageNavigation contentWidth="account">
         <Link href="/" className="secondary-button inline-flex items-center">Back to Book Studio</Link>
-      </nav>
+      </PageNavigation>
+      <div className="mx-auto w-full max-w-xl px-6 pb-16 sm:pb-24">
       <p className="eyebrow mt-12">Your learning space</p>
       <h1 className="mt-4 text-4xl font-semibold tracking-tight">Your account</h1>
       <dl className="my-8 border-y border-[var(--line)] py-6">
@@ -24,6 +26,7 @@ export default async function AccountPage() {
         <Link href="/my-books" prefetch={true} className="secondary-button inline-flex items-center justify-center">My Books</Link>
         <AuthButtons action="signout" />
       </nav>
+      </div>
     </main>
   );
 }
