@@ -311,17 +311,21 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
         <header className="sticky-navigation flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[var(--ink)] text-sm font-bold text-[var(--paper)]">AB</span><span className="text-sm font-semibold tracking-[0.12em] text-[var(--ink)] uppercase">AI Book Studio</span></div>{accountControls}</header>
         <section className="grid gap-10 py-14 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end lg:py-20"><div><p className="mb-4 text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">A learning book, built in chapters</p><h1 className="max-w-4xl text-5xl leading-[0.98] font-semibold tracking-[-0.045em] text-[var(--ink)] sm:text-7xl">Turn a learning goal into a book.</h1><p className="mt-6 max-w-xl text-lg leading-8 text-[var(--muted)]">Build a learning path, then write lessons with explanations, examples, and practice suited to your subject.</p></div><aside className="border-l-2 border-[var(--accent)] pl-5 text-sm leading-6 text-[var(--muted)]"><p className="font-semibold text-[var(--ink)]">The book pipeline</p><p className="mt-2">Outline. Write two chapters at a time. Assemble. Export.</p></aside></section>
         <form className="grid gap-4 border-y border-[var(--line)] py-5 md:grid-cols-[1fr_auto] md:items-end" onSubmit={handleOutlineSubmit}><div><label className="field-label" htmlFor="topic">What would you like to learn?</label><textarea className="field-input min-h-32 resize-y" id="topic" value={topic} onChange={(event) => setTopic(event.target.value)} onKeyDown={handleTopicKeyDown} placeholder="e.g. Everyday Thai for Burmese-speaking beginners, or Vector Databases and RAG" maxLength={10000} required /><div className="mt-2 text-right text-xs text-[var(--muted)]" aria-live="polite">{topic.length.toLocaleString()} / 10,000 characters</div></div><button className="primary-button" type="submit" disabled={loading || hasActiveChapters || isWritingAll}>{loading ? "Building outline..." : "Generate outline"}</button></form>
-        <p role="status" className="mt-3 text-sm">{batchStatus}</p>
         <div aria-live="polite" className="min-h-10 pt-4">{error && <p className="text-sm font-medium text-[var(--error)]">{error}</p>}</div>
         {outline ? <div className="pb-16">
           <section className="border-b border-[var(--line)] pb-12 pt-6"><p className="eyebrow">Master class</p><h2 className="mt-3 max-w-4xl text-4xl font-semibold tracking-[-0.04em] text-[var(--ink)] sm:text-6xl">{outline.bookTitle}</h2><p className="mt-5 max-w-2xl text-xl leading-8 text-[var(--muted)]">{outline.subtitle}</p><div className="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-sm font-semibold text-[var(--ink)]"><span>Estimated page count: <strong className="text-[var(--accent)]">{outline.estimatedTotalPages}</strong></span><span>Total chapters: <strong className="text-[var(--accent)]">{outline.tableOfContents.length}</strong></span><span>Generated: <strong className="text-[var(--accent)]">{generatedCount}/{outline.tableOfContents.length}</strong></span></div></section>
           <section className="pt-12">
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="eyebrow">Step 01</p>
                 <h3 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)]">Table of contents</h3>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <button className="secondary-button" type="button" onClick={clearBook} disabled={hasActiveChapters || isWritingAll}>Clear book</button>
+            </div>
+            <div className={`mt-6 grid gap-6 rounded-xl border border-[var(--line)] p-5 md:grid-cols-2 ${signedIn ? "xl:grid-cols-3" : ""}`}>
+              <section aria-labelledby="writing-actions-heading" className="min-w-0">
+                <h4 id="writing-actions-heading" className="mini-heading mb-3">Writing</h4>
+                <div className="flex flex-wrap items-start gap-3">
                 <button
                   className={isWritingAll ? "writing-button" : "secondary-button"}
                   type="button"
@@ -330,15 +334,27 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
                   aria-busy={isWritingAll}
                   aria-label={isWritingAll ? `Writing up to two chapters at a time. ${batchProgress ?? 0} of ${batchTotal ?? 0} finished` : undefined}
                 >
-                  {isWritingAll ? <><span className="writing-spinner" aria-hidden="true" style={{ transform: `rotate(${spinnerRotation}deg)` }} />Pass {batchRound}: writing ({batchProgress ?? 0}/{batchTotal ?? 0} finished)<span aria-hidden="true">{".".repeat(loadingDots)}</span></> : generatedCount === outline.tableOfContents.length ? "Regenerate all chapters" : "Write all chapters"}
+                  {isWritingAll ? <><span className="writing-spinner" aria-hidden="true" style={{ transform: `rotate(${spinnerRotation}deg)` }} />Writing chapters<span aria-hidden="true">{".".repeat(loadingDots)}</span></> : generatedCount === outline.tableOfContents.length ? "Regenerate all chapters" : "Write all chapters"}
                 </button>
                 {isWritingAll && <button className="secondary-button" type="button" onClick={() => { batchController.current?.abort(); setBatchStatus("Stopping..."); }}>Stop writing</button>}
-                <button className="secondary-button" type="button" onClick={clearBook} disabled={hasActiveChapters || isWritingAll}>Clear book</button>
-                {generatedCount > 0 && <button className="secondary-button" type="button" onClick={downloadBook}>Download Markdown</button>}
-                {signedIn && <button className="secondary-button" type="button" disabled={hasActiveChapters || isWritingAll} onClick={() => { setCloudEnabled(true); void saveBook(acceptedChapters.current).catch(() => {}); }}>Save to My Books</button>}
-                <DownloadPdfButton bookTitle={outline.bookTitle} markdown={compiledBook} beforeDownload={signedIn ? () => saveBook(acceptedChapters.current) : undefined} />
-                <span role="status" className="text-sm">{saveStatus}</span>
-              </div>
+                </div>
+                {(isWritingAll || batchStatus) && <div role="status" className="mt-3 space-y-1 text-sm leading-6 text-[var(--muted)]">
+                  {isWritingAll && (batchTotal ?? 0) > 0 && <p>Pass {batchRound} · {batchProgress ?? 0} of {batchTotal} chapters finished.</p>}
+                  {batchStatus && <p>{batchStatus}</p>}
+                </div>}
+              </section>
+              {signedIn && <section aria-labelledby="saving-actions-heading" className="min-w-0">
+                <h4 id="saving-actions-heading" className="mini-heading mb-3">Saving</h4>
+                <button className="secondary-button" type="button" disabled={hasActiveChapters || isWritingAll} onClick={() => { setCloudEnabled(true); void saveBook(acceptedChapters.current).catch(() => {}); }}>Save to My Books</button>
+                {saveStatus && <p role="status" className="mt-3 break-words text-sm leading-6 text-[var(--muted)]">{saveStatus}</p>}
+              </section>}
+              <section aria-labelledby="download-actions-heading" className="min-w-0">
+                <h4 id="download-actions-heading" className="mini-heading mb-3">Downloads</h4>
+                <div className="flex flex-wrap items-start gap-3">
+                  <DownloadPdfButton bookTitle={outline.bookTitle} markdown={compiledBook} beforeDownload={signedIn ? () => saveBook(acceptedChapters.current) : undefined} />
+                  {generatedCount > 0 && <button className="secondary-button" type="button" onClick={downloadBook}>Download Markdown</button>}
+                </div>
+              </section>
             </div>
             {hasActiveChapters && (
               <div className="generation-status" role="status" aria-live="polite">
