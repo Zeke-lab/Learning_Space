@@ -305,10 +305,18 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
   }
 
   return (
-    <main className="min-h-screen px-5 py-6 sm:px-8 lg:px-12">
-      {loadError && <p role="alert">{loadError}</p>}
-      <div className="mx-auto max-w-6xl">
-        <header className="sticky-navigation flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[var(--ink)] text-sm font-bold text-[var(--paper)]">AB</span><span className="text-sm font-semibold tracking-[0.12em] text-[var(--ink)] uppercase">AI Book Studio</span></div>{accountControls}</header>
+    <main className="min-h-screen w-full min-w-0">
+      <header className="sticky-navigation">
+        <div className="px-5 sm:px-8 lg:px-12">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[var(--ink)] text-sm font-bold text-[var(--paper)]">AB</span><span className="text-sm font-semibold tracking-[0.12em] text-[var(--ink)] uppercase">AI Book Studio</span></div>
+            {accountControls}
+          </div>
+        </div>
+      </header>
+      <div className="px-5 pb-6 sm:px-8 lg:px-12">
+       <div className="mx-auto max-w-6xl">
+        {loadError && <p role="alert">{loadError}</p>}
         <section className="grid gap-10 py-14 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end lg:py-20"><div><p className="mb-4 text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">A learning book, built in chapters</p><h1 className="max-w-4xl text-5xl leading-[0.98] font-semibold tracking-[-0.045em] text-[var(--ink)] sm:text-7xl">Turn a learning goal into a book.</h1><p className="mt-6 max-w-xl text-lg leading-8 text-[var(--muted)]">Build a learning path, then write lessons with explanations, examples, and practice suited to your subject.</p></div><aside className="border-l-2 border-[var(--accent)] pl-5 text-sm leading-6 text-[var(--muted)]"><p className="font-semibold text-[var(--ink)]">The book pipeline</p><p className="mt-2">Outline. Write two chapters at a time. Assemble. Export.</p></aside></section>
         <form className="grid gap-4 border-y border-[var(--line)] py-5 md:grid-cols-[1fr_auto] md:items-end" onSubmit={handleOutlineSubmit}><div><label className="field-label" htmlFor="topic">What would you like to learn?</label><textarea className="field-input min-h-32 resize-y" id="topic" value={topic} onChange={(event) => setTopic(event.target.value)} onKeyDown={handleTopicKeyDown} placeholder="e.g. Everyday Thai for Burmese-speaking beginners, or Vector Databases and RAG" maxLength={10000} required /><div className="mt-2 text-right text-xs text-[var(--muted)]" aria-live="polite">{topic.length.toLocaleString()} / 10,000 characters</div></div><button className="primary-button" type="submit" disabled={loading || hasActiveChapters || isWritingAll}>{loading ? "Building outline..." : "Generate outline"}</button></form>
         <div aria-live="polite" className="min-h-10 pt-4">{error && <p className="text-sm font-medium text-[var(--error)]">{error}</p>}</div>
@@ -407,6 +415,7 @@ export default function BookWorkspace({ storageKey, accountControls, signedIn = 
           </section>
           <section className="mt-12 border-t border-[var(--line)] pt-12"><p className="eyebrow">Step 03</p><h3 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)]">Complete manuscript</h3><p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--muted)]">Your Markdown book assembles as chapters arrive. Unwritten chapters remain clearly marked until you generate them.</p><pre className="manuscript-preview mt-6 max-h-96 overflow-auto whitespace-pre-wrap">{compiledBook}</pre></section>
         </div> : <section className="empty-state pb-16" aria-label="How AI Book Studio works"><div className="empty-line" /><p className="eyebrow">A structured way to go deep</p><p className="mt-3 max-w-lg text-2xl leading-9 font-medium tracking-[-0.02em] text-[var(--ink)]">No 200-page prompt. Build the curriculum first, then let every chapter earn its place.</p></section>}
+       </div>
       </div>
     </main>
   );
